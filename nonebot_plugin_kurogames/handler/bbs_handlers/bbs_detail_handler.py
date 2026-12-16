@@ -11,8 +11,10 @@ header_data = {
         'model': '2201122C',
         'source': 'android',
         'lang': 'zh-Hans',
-        'version': '2.2.0',
-        'versionCode': '2200',
+        'version': '4.0.0',
+        'versionCode': '40000',
+        'osVersion': '35',
+        'channelId': '6',
         'token': '',
         'distinct_id' : 'e311206c-57d9-41bc-94ba-2555f9124837',
         'content-type': 'application/x-www-form-urlencoded; charset=utf-8',
@@ -41,9 +43,22 @@ async def bbs_sign_in(token):
     SIGN_URL = 'https://api.kurobbs.com/user/signIn'
     header_data['token'] = token
     form_data = {
+        'gameId': 2,
+        'geeTestData': ''
+    }
+    rsp = await do_fetch(SIGN_URL, header_data, form_data)
+    # 服务端极验风控：geeTest=true 时需过验证码，抓包实测平时为 false
+    if rsp.get('data', {}).get('geeTest'):
+        raise Exception("api error: {'msg': '触发极验风控，请在库街区App手动签到一次后重试'}")
+    return rsp
+
+async def bbs_sign_info(token):
+    INFO_URL = 'https://api.kurobbs.com/user/signIn/info'
+    header_data['token'] = token
+    form_data = {
         'gameId': 2
     }
-    return await do_fetch(SIGN_URL, header_data, form_data)
+    return await do_fetch(INFO_URL, header_data, form_data)
 
 async def get_article_list(token):
     LIST_URL = 'https://api.kurobbs.com/forum/list'
