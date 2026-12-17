@@ -1,6 +1,18 @@
 import json
 from .bbs_detail_handler import *
 
+def format_sign_goods(rsp):
+    """格式化游戏签到奖励：今日获得 + 明日预告（抓包实测 todayList/tomorrowList）"""
+    data = rsp.get('data') or {}
+    parts = []
+    today = data.get('todayList') or []
+    if today:
+        parts.append('今日奖励 ' + '、'.join(f"{g.get('goodsId')}×{g.get('goodsNum')}" for g in today))
+    tomorrow = data.get('tomorrowList') or []
+    if tomorrow:
+        parts.append('明日预告 ' + '、'.join(f"{g.get('goodsId')}×{g.get('goodsNum')}" for g in tomorrow))
+    return (' ' + '；'.join(parts)) if parts else ''
+
 async def daily_task(qq_id, data_row):
     i = success_count = 0
     bbs_id            = data_row[0]
@@ -13,8 +25,14 @@ async def daily_task(qq_id, data_row):
     daily_result      = '用户' + str(qq_id) + '\n'
     daily_result     += '库街区ID：' + str(bbs_id) + '\n'
     try:
-        await bbs_sign_in(token_data)
-        daily_result += '库街区签到成功！\n'
+        info = await bbs_sign_info(token_data)
+        if info.get('data', {}).get('hasSignIn'):
+            days = info['data'].get('continueDays', '?')
+            daily_result += f'库街区今日已签到，连续签到{days}天\n'
+        else:
+            rsp = await bbs_sign_in(token_data)
+            days = rsp.get('data', {}).get('continueDays', '?')
+            daily_result += f'库街区签到成功！连续签到{days}天\n'
     except Exception as e:
         start_index = str(e).find("'msg': '") + len("'msg': '")
         end_index = str(e).find("'", start_index)
@@ -23,8 +41,8 @@ async def daily_task(qq_id, data_row):
 
     if pns_id:
         try:
-            await game_sign_in('2', server_id, pns_id, bbs_id, token_data)
-            daily_result += '战双签到成功！\n'
+            rsp = await game_sign_in('2', server_id, pns_id, bbs_id, token_data)
+            daily_result += '战双签到成功！' + format_sign_goods(rsp) + '\n'
         except Exception as e:
             start_index = str(e).find("'msg': '") + len("'msg': '")
             end_index = str(e).find("'", start_index)
@@ -32,8 +50,8 @@ async def daily_task(qq_id, data_row):
             daily_result += '战双签到失败：' + msg + '\n'
     if mc_id:
         try:
-            await game_sign_in('3', mc_server_id, mc_id, bbs_id, token_data)
-            daily_result += '鸣潮签到成功！\n'
+            rsp = await game_sign_in('3', mc_server_id, mc_id, bbs_id, token_data)
+            daily_result += '鸣潮签到成功！' + format_sign_goods(rsp) + '\n'
         except Exception as e:
             start_index = str(e).find("'msg': '") + len("'msg': '")
             end_index = str(e).find("'", start_index)
