@@ -16,11 +16,17 @@ async def pns_login_handler(user_id, token, did):
 
     pns_id          = None                          if (not pns_info["data"]) else pns_info["data"][0]["roleId"]
     mc_id           = None                          if (not mc_info["data"])  else mc_info ["data"][0]["roleId"]
-    bbs_id          = pns_info["data"][0]["userId"] if pns_id                 else mc_info ["data"][0]["userId"]
-    mc_server_id    = mc_info["data"][0]["serverId"]
+    bbs_id          = pns_info["data"][0]["userId"] if pns_id                 else (mc_info["data"][0]["userId"] if mc_id else None)
+    mc_server_id    = mc_info["data"][0]["serverId"] if mc_id else ''
 
-    b_at_result     = await get_b_at(mc_id, mc_server_id, bbs_id, did, token)
-    b_at            = json.loads(b_at_result["data"])["accessToken"]
+    # b_at 仅鸣潮数据/抽卡功能需要；did 不匹配时降级为空，不阻塞登录
+    b_at = ''
+    if mc_id:
+        try:
+            b_at_result = await get_b_at(mc_id, mc_server_id, bbs_id, did, token)
+            b_at        = json.loads(b_at_result["data"])["accessToken"]
+        except Exception:
+            b_at = ''
 
     if pns_id or mc_id:
         data = {
