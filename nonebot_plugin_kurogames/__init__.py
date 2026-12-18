@@ -12,7 +12,7 @@ from .Static.kuro_help import *
 from nonebot_plugin_apscheduler import scheduler
 from .handler.pns_handlers.pns_data_handler import pns_data_handler
 from .handler.pns_handlers.pns_login_handler import pns_login_handler, get_kuro_token
-from .handler.pns_handlers.pns_detail_handler import kuro_sdk_login
+from .handler.pns_handlers.pns_detail_handler import kuro_sdk_login, header_data as pns_header_data
 from .handler.mc_handlers.mc_data_handler import *
 from .handler.bbs_handlers.bbs_data_handler import *
 from .handler.mc_handlers.mc_gacha_login_handler import *
@@ -47,20 +47,28 @@ driver = get_driver()
 @kuro_login.handle()
 async def _(bot:Bot, event: MessageEvent, arg: Message = CommandArg()):
     user_id = event.get_user_id()
-    data_content = arg.extract_plain_text()
+    data_content = arg.extract_plain_text().strip()
     if data_content:
-        # if data_content[0].isdigit() and data_content[-1].isdigit():
-        #     data_content = await kuro_sdk_login(data_content.split(' ')[0], data_content.split(' ')[1])
-        #     if isinstance(data_content, dict):
-        #         data_content = json.dumps(data_content)
-        #     else:
-        #         await kuro_login.finish(data_content)
-
-        token = data_content.split(' ')[0].strip()
-        did   = data_content.split(' ')[-1].strip()
-        result = await pns_login_handler(user_id, token, did) #0: token, 1: did
-    else: 
-        result = "请输入token"
+        parts = data_content.split()
+        # 手机号+验证码：走 sdkLogin 自动换 token（抓包验证：POST /user/sdkLogin）
+        if len(parts) == 2 and parts[0].isdigit() and len(parts[0]) == 11 and parts[1].isdigit():
+            login_rsp = await kuro_sdk_login(parts[0], parts[1])
+            if not isinstance(login_rsp, dict):
+                await kuro_login.finish(f"验证码登录失败：{login_rsp}")
+            token = login_rsp["data"]["token"]
+            did   = pns_header_data.get('devcode', '')  # did 与 sdkLogin 使用同一设备码
+        else:
+            token = parts[0].strip()
+            did   = parts[-1].strip()
+        try:
+            result = await pns_login_handler(user_id, token, did) #0: token, 1: did
+        except Exception as e:
+            result = f"登录失败：{e}"
+    else:
+        result = ("用法一：/库洛登录 手机号 验证码\n"
+                  "（先在库街区App登录页输入手机号获取短信验证码，再发给机器人）\n"
+                  "用法二：/库洛登录 token did\n"
+                  "（token与did需抓包获取，见 /库洛帮助）")
     await kuro_login.finish(result)
 
 @punishing.handle()
